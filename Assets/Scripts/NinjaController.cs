@@ -1,6 +1,6 @@
-
 using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class NinjaController : MonoBehaviour
 {
@@ -58,7 +58,23 @@ public class NinjaController : MonoBehaviour
             return;
         }
 
-        if (Input.GetMouseButtonDown(0))
+        bool pressed = false;
+
+        // Sterowanie dotykowe na telefonie
+        if (Touchscreen.current != null &&
+            Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+        {
+            pressed = true;
+        }
+
+        // Sterowanie myszka w Unity
+        if (Mouse.current != null &&
+            Mouse.current.leftButton.wasPressedThisFrame)
+        {
+            pressed = true;
+        }
+
+        if (pressed)
         {
             if (gameOverManager != null &&
                 !gameOverManager.IsGameStarted)
