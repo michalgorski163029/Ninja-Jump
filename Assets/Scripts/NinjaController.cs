@@ -7,45 +7,81 @@ public class NinjaController : MonoBehaviour
     public float moveSpeed = 3f;
     public float jumpForce = 5f;
 
-    [Header("Ninja Animation")]
+    [Header("Classic Ninja")]
     public SpriteRenderer ninjaVisual;
     public Animator ninjaAnimator;
     public Sprite ninjaIdleSprite;
 
+    [Header("Mini Ninja")]
+    public SpriteRenderer miniNinjaVisual;
+
     private Rigidbody2D rb;
     private int direction = 1;
     private Coroutine jumpRoutine;
+    private int selectedSkin;
+
+    private GameOverManager gameOverManager;
 
     void Start()
     {
         rb = GetComponent<Rigidbody2D>();
 
+        gameOverManager =
+            FindFirstObjectByType<GameOverManager>();
+
+        selectedSkin = PlayerPrefs.GetInt("SelectedSkin", 0);
+
         if (ninjaVisual != null)
         {
             ninjaVisual.sprite = ninjaIdleSprite;
+            ninjaVisual.gameObject.SetActive(selectedSkin == 0);
+        }
+
+        if (miniNinjaVisual != null)
+        {
+            miniNinjaVisual.gameObject.SetActive(selectedSkin == 1);
         }
 
         if (ninjaAnimator != null)
         {
             ninjaAnimator.enabled = false;
         }
+
+        UpdateDirection();
     }
 
     void Update()
     {
+        if (gameOverManager != null &&
+            gameOverManager.IsGameOver)
+        {
+            return;
+        }
+
         if (Input.GetMouseButtonDown(0))
         {
+            if (gameOverManager != null &&
+                !gameOverManager.IsGameStarted)
+            {
+                gameOverManager.StartGame();
+            }
+
             rb.linearVelocity = new Vector2(
                 rb.linearVelocity.x,
                 jumpForce
             );
 
-            if (jumpRoutine != null)
+            if (selectedSkin == 0)
             {
-                StopCoroutine(jumpRoutine);
-            }
+                if (jumpRoutine != null)
+                {
+                    StopCoroutine(jumpRoutine);
+                }
 
-            jumpRoutine = StartCoroutine(PlayJumpAnimation());
+                jumpRoutine = StartCoroutine(
+                    PlayJumpAnimation()
+                );
+            }
         }
     }
 
@@ -85,24 +121,49 @@ public class NinjaController : MonoBehaviour
 
     void FixedUpdate()
     {
+        if (gameOverManager != null &&
+            (!gameOverManager.IsGameStarted ||
+             gameOverManager.IsGameOver))
+        {
+            return;
+        }
+
         rb.linearVelocity = new Vector2(
             direction * moveSpeed,
             rb.linearVelocity.y
         );
 
+        UpdateDirection();
+    }
+
+    void UpdateDirection()
+    {
         if (ninjaVisual != null)
         {
             ninjaVisual.flipX = direction < 0;
+        }
+
+        if (miniNinjaVisual != null)
+        {
+            miniNinjaVisual.flipX = direction > 0;
         }
     }
 
     void OnCollisionEnter2D(Collision2D collision)
     {
+        if (gameOverManager != null &&
+            (!gameOverManager.IsGameStarted ||
+             gameOverManager.IsGameOver))
+        {
+            return;
+        }
+
         if (collision.gameObject.name == "RightWall")
         {
             direction = -1;
 
             FindFirstObjectByType<ScoreManager>().AddPoint();
+
             FindFirstObjectByType<ShurikenSpawner>()
                 .RandomizeShurikens();
         }
@@ -111,8 +172,11 @@ public class NinjaController : MonoBehaviour
             direction = 1;
 
             FindFirstObjectByType<ScoreManager>().AddPoint();
+
             FindFirstObjectByType<ShurikenSpawner>()
                 .RandomizeShurikens();
         }
+
+        UpdateDirection();
     }
 }

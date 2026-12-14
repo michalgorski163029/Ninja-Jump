@@ -8,22 +8,49 @@ public class GameOverManager : MonoBehaviour
     public GameObject gameOverPanel;
     public TextMeshProUGUI bestScoreText;
 
-    private bool isGameOver = false;
+    [Header("Tap To Start")]
+    public GameObject tapToStartText;
+
+    public bool IsGameStarted { get; private set; }
+    public bool IsGameOver { get; private set; }
 
     void Start()
     {
-        Time.timeScale = 1f;
+        IsGameStarted = false;
+        IsGameOver = false;
+
+        Time.timeScale = 0f;
+
         gameOverPanel.SetActive(false);
+
+        if (tapToStartText != null)
+        {
+            tapToStartText.SetActive(true);
+        }
+    }
+
+    public void StartGame()
+    {
+        if (IsGameStarted || IsGameOver)
+            return;
+
+        IsGameStarted = true;
+
+        if (tapToStartText != null)
+        {
+            tapToStartText.SetActive(false);
+        }
+
+        Time.timeScale = 1f;
     }
 
     public void GameOver(int score)
     {
-        if (isGameOver)
+        if (IsGameOver || !IsGameStarted)
             return;
 
-        isGameOver = true;
+        IsGameOver = true;
 
-        // Zatrzymujemy muzykę po śmierci
         GameObject musicObject =
             GameObject.Find("GameMusic");
 
@@ -38,7 +65,6 @@ public class GameOverManager : MonoBehaviour
             }
         }
 
-        // Zapisujemy rekord
         int best = PlayerPrefs.GetInt("BestScore", 0);
 
         if (score > best)
