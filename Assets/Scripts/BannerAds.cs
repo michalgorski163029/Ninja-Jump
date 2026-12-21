@@ -22,7 +22,6 @@ public class BannerAds : MonoBehaviour
         LevelPlay.OnInitSuccess += OnInitSuccess;
         LevelPlay.OnInitFailed += OnInitFailed;
 
-        LevelPlay.SetMetaData("is_test_suite", "enable");
         LevelPlay.Init(appKey);
 #endif
     }
@@ -34,6 +33,7 @@ public class BannerAds : MonoBehaviour
         {
             bannerAd.DestroyAd();
             bannerAd = null;
+
             Debug.Log("Banner usuniety po zakupie!");
         }
     }
@@ -43,9 +43,8 @@ public class BannerAds : MonoBehaviour
         if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1)
             return;
 
-#if UNITY_ANDROID && !UNITY_EDITOR
-        LevelPlay.LaunchTestSuite();
-#endif
+        if (bannerAd != null)
+            return;
 
         var config = new LevelPlayBannerAd.Config.Builder()
             .SetSize(LevelPlayAdSize.BANNER)
@@ -54,7 +53,8 @@ public class BannerAds : MonoBehaviour
             .SetDisplayOnLoad(true)
             .Build();
 
-        bannerAd = new LevelPlayBannerAd(bannerAdUnitId, config);
+        bannerAd = new LevelPlayBannerAd(
+            bannerAdUnitId, config);
 
         bannerAd.OnAdLoaded += OnBannerLoaded;
         bannerAd.OnAdLoadFailed += OnBannerLoadFailed;

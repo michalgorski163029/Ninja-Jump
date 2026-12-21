@@ -6,11 +6,11 @@ using UnityEngine.Purchasing;
 
 public class RemoveAdsIAP : MonoBehaviour
 {
-    private const string ProductId = "remove_ads";
+    private const string RemoveAdsId = "remove_ads";
+    private const string MiniNinjaId = "mini_ninja";
 
     private StoreController storeController;
     private bool storeReady;
-    private bool ownsRemoveAds;
 
     private async void Start()
     {
@@ -29,55 +29,68 @@ public class RemoveAdsIAP : MonoBehaviour
                 new List<ProductDefinition>
                 {
                     new ProductDefinition(
-                        ProductId,
+                        RemoveAdsId,
+                        ProductType.NonConsumable),
+
+                    new ProductDefinition(
+                        MiniNinjaId,
                         ProductType.NonConsumable)
                 });
         }
         catch (System.Exception e)
         {
-            Debug.LogError("IAP connection error: " + e.Message);
+            Debug.LogError("IAP error: " + e.Message);
         }
     }
 
     private void OnProductsFetched(List<Product> products)
     {
-        storeReady = products.Any(
-            p => p.definition.id == ProductId);
-
-        if (storeReady)
-        {
-            storeController.FetchPurchases();
-        }
+        storeController.FetchPurchases();
     }
 
     private void OnPurchasesFetched(Orders orders)
     {
-        foreach (var order in orders.ConfirmedOrders)
+        bool ownsAds = orders.ConfirmedOrders.Any(
+            order => ContainsProduct(order, RemoveAdsId));
+
+        bool ownsMini = orders.ConfirmedOrders.Any(
+            order => ContainsProduct(order, MiniNinjaId));
+
+        PlayerPrefs.SetInt("AdsRemoved", ownsAds ? 1 : 0);
+        PlayerPrefs.SetInt("MiniNinjaOwned", ownsMini ? 1 : 0);
+
+        if (!ownsMini)
         {
-            if (ContainsRemoveAds(order))
-            {
-                UnlockRemoveAds();
-            }
+            PlayerPrefs.SetInt("SelectedSkin", 0);
         }
+
+        PlayerPrefs.Save();
+
+        storeReady = true;
+
+        Debug.Log("IAP purchases restored!");
     }
 
     private void OnPurchasePending(PendingOrder order)
     {
-        if (!ContainsRemoveAds(order))
+        bool knownProduct =
+            ContainsProduct(order, RemoveAdsId) ||
+            ContainsProduct(order, MiniNinjaId);
+
+        if (!knownProduct)
             return;
 
-        // W produkcji dodamy walidacje paragonu.
-        UnlockRemoveAds();
+        // Przed publikacja dodaj walidacje zakupu.
+        UnlockProducts(order);
+
         storeController.ConfirmPurchase(order);
     }
 
     private void OnPurchaseConfirmed(Order order)
     {
-        if (order is ConfirmedOrder &&
-            ContainsRemoveAds(order))
+        if (order is ConfirmedOrder)
         {
-            UnlockRemoveAds();
-            Debug.Log("REMOVE ADS purchase confirmed!");
+            UnlockProducts(order);
         }
         else if (order is FailedOrder failedOrder)
         {
@@ -87,47 +100,67 @@ public class RemoveAdsIAP : MonoBehaviour
         }
     }
 
-    private bool ContainsRemoveAds(Order order)
+    private bool ContainsProduct(Order order, string productId)
     {
         return order.CartOrdered.Items().Any(
-            item => item.Product.definition.id == ProductId);
+            item => item.Product.definition.id == productId);
     }
 
-    private void UnlockRemoveAds()
+    private void UnlockProducts(Order order)
     {
-        if (ownsRemoveAds)
-            return;
+        if (ContainsProduct(order, RemoveAdsId))
+        {
+            PlayerPrefs.SetInt("AdsRemoved", 1);
 
-        ownsRemoveAds = true;
+            Debug.Log("REMOVE ADS unlocked!");
+        }
 
-        PlayerPrefs.SetInt("AdsRemoved", 1);
+        if (ContainsProduct(order, MiniNinjaId))
+        {
+            PlayerPrefs.SetInt("MiniNinjaOwned", 1);
+
+            Debug.Log("MINI NINJA unlocked!");
+        }
+
         PlayerPrefs.Save();
-
-        Debug.Log("REMOVE ADS unlocked!");
     }
 
     public void BuyRemoveAds()
     {
-        if (ownsRemoveAds)
+        BuyProduct(RemoveAdsId, "AdsRemoved");
+    }
+
+    public void BuyMiniNinja()
+    {
+        BuyProduct(MiniNinjaId, "MiniNinjaOwned");
+    }
+
+    private void BuyProduct(string productId, string ownershipKey)
+    {
+        if (!storeReady)
         {
-            Debug.Log("REMOVE ADS already owned.");
+            Debug.LogWarning("Google Play not ready.");
             return;
         }
 
-        if (!storeReady)
+        if (PlayerPrefs.GetInt(ownershipKey, 0) == 1)
         {
-            Debug.LogWarning(
-                "REMOVE ADS not available in Google Play yet.");
+            Debug.Log("Product already owned.");
             return;
         }
 
         var product = storeController.GetProducts()
             .FirstOrDefault(
-                p => p.definition.id == ProductId);
+                p => p.definition.id == productId);
 
-        if (product != null)
+        if (product != null && product.availableToPurchase)
         {
             storeController.PurchaseProduct(product);
+        }
+        else
+        {
+            Debug.LogWarning(
+                "Product unavailable: " + productId);
         }
     }
 

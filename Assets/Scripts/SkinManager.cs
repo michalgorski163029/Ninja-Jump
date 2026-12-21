@@ -5,9 +5,13 @@ public class SkinManager : MonoBehaviour
 {
     public GameObject skinsPanel;
 
+    private RemoveAdsIAP iap;
+
     void Start()
     {
         skinsPanel.SetActive(false);
+
+        iap = FindFirstObjectByType<RemoveAdsIAP>();
     }
 
     public void OpenSkins()
@@ -32,11 +36,25 @@ public class SkinManager : MonoBehaviour
 
     public void SelectMini()
     {
-        PlayerPrefs.SetInt("SelectedSkin", 1);
-        PlayerPrefs.Save();
+        if (PlayerPrefs.GetInt("MiniNinjaOwned", 0) == 1)
+        {
+            PlayerPrefs.SetInt("SelectedSkin", 1);
+            PlayerPrefs.Save();
 
-        Debug.Log("Wybrano Mini Ninja");
+            Debug.Log("Wybrano Mini Ninja");
 
-        CloseSkins();
+            CloseSkins();
+        }
+        else
+        {
+            if (iap != null)
+            {
+                iap.BuyMiniNinja();
+            }
+            else
+            {
+                Debug.LogError("Brak RemoveAdsIAP!");
+            }
+        }
     }
 }
