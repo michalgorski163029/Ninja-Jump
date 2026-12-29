@@ -28,12 +28,26 @@ public class BannerAds : MonoBehaviour
     private void Start()
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
-        Debug.LogWarning("UMP: BannerAds START");
 
         MobileAds.RaiseAdEventsOnUnityMainThread = false;
 
+        RequestConfiguration configuration =
+            new RequestConfiguration
+            {
+                TagForChildDirectedTreatment =
+                    TagForChildDirectedTreatment.True,
+
+                MaxAdContentRating =
+                    MaxAdContentRating.G
+            };
+
+        MobileAds.SetRequestConfiguration(configuration);
+
         ConsentRequestParameters parameters =
-            new ConsentRequestParameters();
+            new ConsentRequestParameters
+            {
+                TagForUnderAgeOfConsent = true
+            };
 
         if (testMode && !string.IsNullOrWhiteSpace(umpTestDeviceId))
         {
@@ -48,12 +62,8 @@ public class BannerAds : MonoBehaviour
                 };
         }
 
-        Debug.LogWarning("UMP: Requesting consent information");
-
         ConsentInformation.Update(parameters, error =>
         {
-            Debug.LogWarning("UMP: Update callback received");
-
             actions.Enqueue(() =>
             {
                 if (destroyed)
@@ -61,20 +71,10 @@ public class BannerAds : MonoBehaviour
 
                 if (error != null)
                 {
-                    Debug.LogWarning("UMP: Update error: " +
-                        error.Message);
-
+                    Debug.LogWarning("UMP: " + error.Message);
                     InitializeAds();
                     return;
                 }
-
-                Debug.LogWarning("UMP: Update successful");
-
-                Debug.LogWarning("UMP: Privacy status = " +
-                    ConsentInformation.PrivacyOptionsRequirementStatus);
-
-                Debug.LogWarning("UMP: Consent status = " +
-                    ConsentInformation.ConsentStatus);
 
                 ConsentForm.LoadAndShowConsentFormIfRequired(
                     formError =>
@@ -86,17 +86,9 @@ public class BannerAds : MonoBehaviour
 
                             if (formError != null)
                             {
-                                Debug.LogWarning("UMP: Form error: " +
-                                    formError.Message);
-                            }
-                            else
-                            {
                                 Debug.LogWarning(
-                                    "UMP: Consent form process completed");
+                                    "UMP: " + formError.Message);
                             }
-
-                            Debug.LogWarning("UMP: Final privacy status = " +
-                                ConsentInformation.PrivacyOptionsRequirementStatus);
 
                             InitializeAds();
                         });
@@ -112,16 +104,10 @@ public class BannerAds : MonoBehaviour
             return;
 
         if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1)
-        {
-            Debug.LogWarning("UMP: Ads disabled by purchase");
             return;
-        }
 
         if (!ConsentInformation.CanRequestAds())
-        {
-            Debug.LogWarning("UMP: Cannot request ads");
             return;
-        }
 
         initializationStarted = true;
 
