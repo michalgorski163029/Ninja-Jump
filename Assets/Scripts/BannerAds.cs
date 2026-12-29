@@ -1,93 +1,205 @@
-
+using GoogleMobileAds.Api;
+using GoogleMobileAds.Ump.Api;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using UnityEngine;
-using Unity.Services.LevelPlay;
 
 public class BannerAds : MonoBehaviour
 {
-    [Header("LevelPlay")]
-    [SerializeField] private string appKey = "28e28edd5";
-    [SerializeField] private string bannerAdUnitId = "4k59omcrp8phb27b";
+    private static bool initialized = false;
 
-    private LevelPlayBannerAd bannerAd;
+    private BannerView bannerView;
+    private bool destroyed = false;
+    private bool initializationStarted = false;
+
+    private readonly ConcurrentQueue<Action> actions =
+        new ConcurrentQueue<Action>();
+
+    [SerializeField] private bool testMode = true;
+    [SerializeField] private string umpTestDeviceId = "";
+
+    private const string realBannerId =
+        "ca-app-pub-3148938774017782/8971774203";
+
+    private const string testBannerId =
+        "ca-app-pub-3940256099942544/6300978111";
 
     private void Start()
     {
 #if UNITY_ANDROID && !UNITY_EDITOR
+        Debug.LogWarning("UMP: BannerAds START");
+
+        MobileAds.RaiseAdEventsOnUnityMainThread = false;
+
+        ConsentRequestParameters parameters =
+            new ConsentRequestParameters();
+
+        if (testMode && !string.IsNullOrWhiteSpace(umpTestDeviceId))
+        {
+            parameters.ConsentDebugSettings =
+                new ConsentDebugSettings
+                {
+                    DebugGeography = DebugGeography.EEA,
+                    TestDeviceHashedIds = new List<string>
+                    {
+                        umpTestDeviceId.Trim()
+                    }
+                };
+        }
+
+        Debug.LogWarning("UMP: Requesting consent information");
+
+        ConsentInformation.Update(parameters, error =>
+        {
+            Debug.LogWarning("UMP: Update callback received");
+
+            actions.Enqueue(() =>
+            {
+                if (destroyed)
+                    return;
+
+                if (error != null)
+                {
+                    Debug.LogWarning("UMP: Update error: " +
+                        error.Message);
+
+                    InitializeAds();
+                    return;
+                }
+
+                Debug.LogWarning("UMP: Update successful");
+
+                Debug.LogWarning("UMP: Privacy status = " +
+                    ConsentInformation.PrivacyOptionsRequirementStatus);
+
+                Debug.LogWarning("UMP: Consent status = " +
+                    ConsentInformation.ConsentStatus);
+
+                ConsentForm.LoadAndShowConsentFormIfRequired(
+                    formError =>
+                    {
+                        actions.Enqueue(() =>
+                        {
+                            if (destroyed)
+                                return;
+
+                            if (formError != null)
+                            {
+                                Debug.LogWarning("UMP: Form error: " +
+                                    formError.Message);
+                            }
+                            else
+                            {
+                                Debug.LogWarning(
+                                    "UMP: Consent form process completed");
+                            }
+
+                            Debug.LogWarning("UMP: Final privacy status = " +
+                                ConsentInformation.PrivacyOptionsRequirementStatus);
+
+                            InitializeAds();
+                        });
+                    });
+            });
+        });
+#endif
+    }
+
+    private void InitializeAds()
+    {
+        if (destroyed || initializationStarted)
+            return;
+
         if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1)
         {
-            Debug.Log("Reklamy wylaczone.");
+            Debug.LogWarning("UMP: Ads disabled by purchase");
             return;
         }
 
-        LevelPlay.OnInitSuccess += OnInitSuccess;
-        LevelPlay.OnInitFailed += OnInitFailed;
+        if (!ConsentInformation.CanRequestAds())
+        {
+            Debug.LogWarning("UMP: Cannot request ads");
+            return;
+        }
 
-        LevelPlay.Init(appKey);
-#endif
+        initializationStarted = true;
+
+        if (initialized)
+        {
+            ShowBanner();
+            return;
+        }
+
+        MobileAds.Initialize(status =>
+        {
+            actions.Enqueue(() =>
+            {
+                initialized = true;
+
+                if (!destroyed)
+                    ShowBanner();
+            });
+        });
+    }
+
+    private void ShowBanner()
+    {
+        if (destroyed || bannerView != null)
+            return;
+
+        if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1)
+            return;
+
+        if (!ConsentInformation.CanRequestAds())
+            return;
+
+        string adId = testMode
+            ? testBannerId
+            : realBannerId;
+
+        bannerView = new BannerView(
+            adId,
+            AdSize.Banner,
+            AdPosition.Bottom
+        );
+
+        bannerView.OnBannerAdLoaded += () =>
+        {
+            Debug.Log("AdMob: Banner zaladowany!");
+        };
+
+        bannerView.OnBannerAdLoadFailed += error =>
+        {
+            Debug.LogError("AdMob: " + error);
+        };
+
+        bannerView.LoadAd(new AdRequest());
     }
 
     private void Update()
     {
-        if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1 &&
-            bannerAd != null)
+        while (actions.TryDequeue(out Action action))
         {
-            bannerAd.DestroyAd();
-            bannerAd = null;
-
-            Debug.Log("Banner usuniety po zakupie!");
+            action.Invoke();
         }
-    }
 
-    private void OnInitSuccess(LevelPlayConfiguration configuration)
-    {
         if (PlayerPrefs.GetInt("AdsRemoved", 0) == 1)
-            return;
-
-        if (bannerAd != null)
-            return;
-
-        var config = new LevelPlayBannerAd.Config.Builder()
-            .SetSize(LevelPlayAdSize.BANNER)
-            .SetPosition(LevelPlayBannerPosition.BottomCenter)
-            .SetRespectSafeArea(true)
-            .SetDisplayOnLoad(true)
-            .Build();
-
-        bannerAd = new LevelPlayBannerAd(
-            bannerAdUnitId, config);
-
-        bannerAd.OnAdLoaded += OnBannerLoaded;
-        bannerAd.OnAdLoadFailed += OnBannerLoadFailed;
-
-        bannerAd.LoadAd();
+            RemoveBanner();
     }
 
-    private void OnInitFailed(LevelPlayInitError error)
+    private void RemoveBanner()
     {
-        Debug.LogError("LevelPlay Init Error: " + error);
-    }
-
-    private void OnBannerLoaded(LevelPlayAdInfo adInfo)
-    {
-        Debug.Log("Banner zaladowany!");
-    }
-
-    private void OnBannerLoadFailed(LevelPlayAdError error)
-    {
-        Debug.LogError("Blad bannera: " + error);
+        if (bannerView != null)
+        {
+            bannerView.Destroy();
+            bannerView = null;
+        }
     }
 
     private void OnDestroy()
     {
-#if UNITY_ANDROID && !UNITY_EDITOR
-        LevelPlay.OnInitSuccess -= OnInitSuccess;
-        LevelPlay.OnInitFailed -= OnInitFailed;
-#endif
-
-        if (bannerAd != null)
-        {
-            bannerAd.DestroyAd();
-            bannerAd = null;
-        }
+        destroyed = true;
+        RemoveBanner();
     }
 }
